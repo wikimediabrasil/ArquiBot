@@ -1,7 +1,6 @@
-import time
 import logging
-from datetime import timedelta
-from datetime import UTC
+import time
+from datetime import UTC, timedelta
 
 from django.core.management.base import BaseCommand
 from django.utils.timezone import now
@@ -13,19 +12,20 @@ logger = logging.getLogger("arquibot")
 
 
 class Command(BaseCommand):
-    help = "Run daily the archive bot on yesterday's (UTC) Recent Changes"
+    help = "Run daily the archive bot on two day's ago (UTC) Recent Changes"
     HOURS = 24
     EDIT_COUNT = 10
+    TWO_DAYS_AGO = 2
 
     def handle(self, *args, **options):
         while True:
             self.now = now()
-            yesterday = self.yesterday()
+            two_days_ago = self.two_days_ago()
             try:
-                edit_count = run_rc_date(yesterday, stop_at_edit_count=self.EDIT_COUNT)
+                edit_count = run_rc_date(two_days_ago, stop_at_edit_count=self.EDIT_COUNT)
                 self.stats()
             except Exception as e:
-                logger.error(f"error for {yesterday} Recent Changes: {e}")
+                logger.error(f"error for {two_days_ago} Recent Changes: {e}")
                 edit_count = 0
             if self.no_more_edits(edit_count):
                 logger.info("no more edits to be made...")
@@ -33,9 +33,9 @@ class Command(BaseCommand):
             else:
                 logger.info(f"made {edit_count} edits, continuing...")
 
-    def yesterday(self):
+    def two_days_ago(self):
         today_utc = self.now.astimezone(UTC).date()
-        return today_utc - timedelta(days=1)
+        return today_utc - timedelta(days=self.TWO_DAYS_AGO)
 
     def no_more_edits(self, edit_count):
         return edit_count is None or edit_count <= 0
