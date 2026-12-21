@@ -23,6 +23,7 @@ LAST_HOURS = settings.LAST_HOURS
 REQUEST_TIMEOUT = settings.REQUEST_TIMEOUT
 USER_AGENT = settings.USER_AGENT
 ARQUIBOT_TOKEN = settings.ARQUIBOT_TOKEN
+REUSE_ARCHIVE_DAYS = 7
 
 logger = logging.getLogger("arquibot")
 
@@ -342,6 +343,13 @@ def archived_url_map_from_wikitext(initial_archived_url_map, wikitext, article: 
         logger.info(f"{check} templates to update: {templates_to_process}")
 
         archive_url = archived_url_map.get(url)
+        reuse_since = now() - timedelta(days=REUSE_ARCHIVE_DAYS)
+        row = UrlCheck.objects.filter(
+            status=UrlCheck.ArchiveStatus.ARCHIVED, 
+            url=url,
+            created__gte=reuse_since,).order_by("-created").first()
+        if row:
+            archive_url = row.archive_url
         if not archive_url:
             # Archive the URL if not in DB
             arq = ArchivedURL(url)
