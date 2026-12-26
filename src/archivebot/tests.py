@@ -20,6 +20,8 @@ from archivebot.utils import (
     build_updated_template,
     process_citation_template,
     update_archived_templates_in_article,
+    archived_url_map_from_wikitext,
+    REUSE_ARCHIVE_DAYS,
 )
 
 from archivebot.archiving import ArchivedURL
@@ -640,3 +642,56 @@ class UrlCheckTests(TestCase):
         )
         self.assertFalse(check.verify_ignored_and_set())
         self.assertEqual(check.status, check.ArchiveStatus.RUNNING)
+
+
+class ReuseArchivedUrlTests(TestCase):
+    def setUp(self):
+        self.wikipedia, _ = Wikipedia.objects.get_or_create(code="test")
+        self.article = ArticleCheck.objects.create(wikipedia=self.wikipedia, title="Test Page")
+
+    @patch("archivebot.utils.ArchivedURL.archive")
+    def test_reuses_recent_archive(self, mock_archive):
+        url = "https://example.com/a"
+        archive_link = "http://web.archive.org/web/20261215000000/https://example.com/a"
+
+        UrlCheck.objects.create(
+            article=self.article,
+            url=url,
+            status=UrlCheck.ArchiveStatus.ARCHIVED,
+            archive_url=archive_link,
+        )
+
+        wikitext = "{{citar web|url=" + url + "|titulo=Teste}}"
+        result = archived_url_map_from_wikitext({}, wikitext, self.article)
+
+        mock_archive.assert_not_called()
+        self.assertEqual(result[url], archive_link)
+
+    @patch("archivebot.utils.ArchivedURL.archive")
+    def test_old_archive_is_not_reused(self, mock_archive):
+        url = "https://example.com/a"
+        archive_link = "http://web.archive.org/web/20261201000000/https://example.com/a"
+
+        old_check = UrlCheck.objects.create(
+            article=self.article,
+            url=url,
+            status=UrlCheck.ArchiveStatus.ARCHIVED,
+            archive_url=archive_link,
+        )
+        UrlCheck.objects.filter(pk=old_check.pk).update(
+            created=now() - timedelta(days=REUSE_ARCHIVE_DAYS + 1)
+        )
+
+        wikitext = "{{citar web|url=" + url + "|titulo=Teste}}"
+        archived_url_map_from_wikitext({}, wikitext, self.article)
+
+        mock_archive.assert_called_once()
+
+    @patch("archivebot.utils.ArchivedURL.archive")
+    def test_no_previous_check_archives(self, mock_archive):
+        url = "https://example.com/a"
+
+        wikitext = "{{citar web|url=" + url + "|titulo=Teste}}"
+        archived_url_map_from_wikitext({}, wikitext, self.article)
+
+        mock_archive.assert_called_once()
